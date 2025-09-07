@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { usePrivy } from '@privy-io/react-auth';
+import { useVoiceID } from '@/hooks/useVoiceID';
 
 interface VoiceIDMintingProps {
   onVoiceIDCreated: (voiceId: string) => void;
@@ -13,6 +14,9 @@ export default function VoiceIDMinting({ onVoiceIDCreated, onSkip }: VoiceIDMint
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [step, setStep] = useState<'record' | 'confirm' | 'mint'>('record');
   const { user } = usePrivy();
+  const { enroll } = useVoiceID();
+
+  const PASSPHRASE = 'I am the voice of the digital realm';
 
   const startRecording = async () => {
     try {
@@ -59,16 +63,20 @@ export default function VoiceIDMinting({ onVoiceIDCreated, onSkip }: VoiceIDMint
     setStep('mint');
 
     try {
-      // Simulate voice processing and NFT minting
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      
-      // Generate mock VoiceID hash
-      const voiceIdHash = `voice_${user?.wallet?.address?.slice(-8)}_${Date.now()}`;
-      
-      // Store VoiceID locally (in real app, this would be on blockchain)
-      localStorage.setItem('voiceRPG_voiceId', voiceIdHash);
-      
-      onVoiceIDCreated(voiceIdHash);
+      const walletAddress = user?.wallet?.address;
+      if (!walletAddress) {
+        throw new Error('Wallet not connected');
+      }
+
+      // Use three samples (duplicate for now) as required by API
+      const recordings = [audioBlob, audioBlob, audioBlob];
+
+      const result = await enroll(walletAddress, recordings, PASSPHRASE);
+
+      // Persist the returned voiceId
+      localStorage.setItem('voiceRPG_voiceId', result.voiceId);
+
+      onVoiceIDCreated(result.voiceId);
     } catch (error) {
       console.error('VoiceID creation failed:', error);
       setStep('record');
@@ -98,7 +106,7 @@ export default function VoiceIDMinting({ onVoiceIDCreated, onSkip }: VoiceIDMint
             <div className="bg-[#0B1021] border border-[#00D1B2] p-4 mb-6">
               <div className="text-[#00D1B2] text-xs mb-2">Passphrase:</div>
               <div className="text-[#E6E6E6] text-lg font-bold">
-                "I am the voice of the digital realm"
+                "{PASSPHRASE}"
               </div>
             </div>
 
