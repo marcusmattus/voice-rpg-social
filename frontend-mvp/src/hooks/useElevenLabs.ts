@@ -25,6 +25,13 @@ export function useElevenLabs() {
     );
   };
 
+  const getVoices = async (config?: ElevenLabsConfig) => {
+    const apiBase = getApiBase(config);
+    const response = await fetch(`${apiBase}/elevenlabs/voices`);
+    if (!response.ok) throw new Error('Failed to fetch voices');
+    return (await response.json()) as { success: boolean; voices: any[]; presets: Record<string, string> };
+  };
+
   const generateSpeech = async (
     text: string,
     voiceId: string = 'pNInz6obpgDQGcFmaJgB', // Default Adam voice
@@ -122,6 +129,7 @@ export function useElevenLabs() {
   };
 
   return {
+    getVoices,
     generateSpeech,
     playAudio,
     stopAudio,

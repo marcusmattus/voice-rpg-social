@@ -24,8 +24,9 @@ export default function ANAMAgent({ playerStats, onQuestAssign, isVisible }: ANA
   const [dialogueOptions, setDialogueOptions] = useState<DialogueOption[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [conversationState, setConversationState] = useState<'greeting' | 'menu' | 'quest' | 'help'>('greeting');
+  const [anamVoiceId, setAnamVoiceId] = useState<string | null>(null);
   
-  const { generateSpeech, playAudio, isGenerating } = useElevenLabs();
+  const { generateSpeech, playAudio, isGenerating, getVoices } = useElevenLabs();
 
   const dialogues = {
     greeting: {
@@ -68,7 +69,7 @@ export default function ANAMAgent({ playerStats, onQuestAssign, isVisible }: ANA
     
     // Generate and play speech
     try {
-      const audioUrl = await generateSpeech(text);
+      const audioUrl = await generateSpeech(text, anamVoiceId || undefined);
       playAudio(audioUrl);
     } catch (error) {
       console.error('Speech generation failed:', error);
@@ -93,12 +94,26 @@ export default function ANAMAgent({ playerStats, onQuestAssign, isVisible }: ANA
   };
 
   useEffect(() => {
+    // Fetch presets and pick a suitable ANAM voice
+    (async () => {
+      try {
+        const res = await getVoices();
+        // Prefer a friendly female voice for ANAM if available
+        const preferred = res.presets?.rachel || res.presets?.sarah || res.presets?.charlotte;
+        setAnamVoiceId(preferred || null);
+      } catch (e) {
+        // ignore and use default
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
     if (isVisible) {
       const dialogue = dialogues[conversationState];
       setDialogueOptions(dialogue.options);
       typeText(dialogue.text);
     }
-  }, [conversationState, isVisible, playerStats]);
+  }, [conversationState, isVisible, playerStats, anamVoiceId]);
 
   if (!isVisible) return null;
 
