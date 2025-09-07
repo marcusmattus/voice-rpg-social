@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
+import { useRoomSocket } from '@/hooks/useRoomSocket';
 
 interface VoiceRoomProps {
   roomId: string;
@@ -15,16 +16,19 @@ interface Participant {
 }
 
 export default function VoiceRoom({ roomId, onExit, onQuestComplete }: VoiceRoomProps) {
-  const [isConnected, setIsConnected] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [participants, setParticipants] = useState<Participant[]>([
-    { id: '1', name: 'You', isSpeaking: false, isHost: true },
-    { id: '2', name: 'Player_2', isSpeaking: false, isHost: false },
-    { id: '3', name: 'Player_3', isSpeaking: true, isHost: false }
-  ]);
+  const [participants, setParticipants] = useState<Participant[]>([]);
   const [timeInRoom, setTimeInRoom] = useState(0);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const timeRef = useRef<NodeJS.Timeout>();
+
+  const username = 'You';
+  const walletAddress = 'guest';
+
+  const { connected, participants: socketParticipants, setMuted, setSpeaking } = useRoomSocket({
+    roomId,
+    userInfo: { walletAddress, username },
+  });
 
   const roomTypes = {
     stage_1: { name: 'Main Stage', type: 'stage', icon: '🎤' },
@@ -35,23 +39,32 @@ export default function VoiceRoom({ roomId, onExit, onQuestComplete }: VoiceRoom
   const currentRoom = roomTypes[roomId as keyof typeof roomTypes] || roomTypes.stage_1;
 
   useEffect(() => {
-    // Simulate connection
-    const connectTimer = setTimeout(() => {
-      setIsConnected(true);
-    }, 1000);
-
-    // Start room timer
-    timeRef.current = setInterval(() => {
-      setTimeInRoom(prev => prev + 1);
-    }, 1000);
+    // Start room timer when connected
+    if (connected && !timeRef.current) {
+      timeRef.current = setInterval(() => {
+        setTimeInRoom(prev => prev + 1);
+      }, 1000);
+    }
 
     return () => {
-      clearTimeout(connectTimer);
       if (timeRef.current) {
         clearInterval(timeRef.current);
+        timeRef.current = undefined;
       }
     };
-  }, []);
+  }, [connected]);
+
+  useEffect(() => {
+    // Map socket participants to UI participants
+    setParticipants(
+      socketParticipants.map(p => ({
+        id: p.id,
+        name: p.username,
+        isSpeaking: p.isSpeaking,
+        isHost: false,
+      }))
+    );
+  }, [socketParticipants]);
 
   useEffect(() => {
     // Complete voice time quest
@@ -70,19 +83,14 @@ export default function VoiceRoom({ roomId, onExit, onQuestComplete }: VoiceRoom
       if (e.key === ' ') {
         e.preventDefault();
         setIsSpeaking(true);
-        // Update speaking status
-        setParticipants(prev => 
-          prev.map(p => p.id === '1' ? { ...p, isSpeaking: true } : p)
-        );
+        setSpeaking(true);
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
       if (e.key === ' ') {
         setIsSpeaking(false);
-        setParticipants(prev => 
-          prev.map(p => p.id === '1' ? { ...p, isSpeaking: false } : p)
-        );
+        setSpeaking(false);
       }
     };
 
@@ -93,7 +101,7 @@ export default function VoiceRoom({ roomId, onExit, onQuestComplete }: VoiceRoom
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, []);
+  }, [setSpeaking]);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -101,7 +109,7 @@ export default function VoiceRoom({ roomId, onExit, onQuestComplete }: VoiceRoom
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  if (!isConnected) {
+  if (!connected) {
     return (
       <div className="min-h-screen bg-[#0B1021] flex items-center justify-center">
         <div className="bg-[#151A33] border-2 border-[#6C5CE7] p-8 pixel-font text-center">
@@ -170,7 +178,11 @@ export default function VoiceRoom({ roomId, onExit, onQuestComplete }: VoiceRoom
         <div className="flex items-center justify-center space-x-6">
           <Button
             variant={isMuted ? "destructive" : "secondary"}
-            onClick={() => setIsMuted(!isMuted)}
+            onClick={() => {
+              const next = !isMuted;
+              setIsMuted(next);
+              setMuted(next);
+            }}
             className="pixel-font"
           >
             {isMuted ? '🔇 Unmute' : '🔊 Mute'}
